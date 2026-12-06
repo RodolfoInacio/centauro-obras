@@ -91,10 +91,13 @@ export function useEscalaTempo({ chave, padrao, offsetX = 0 }) {
     const onScroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(medir); };
     const onWheel = e => {
       if (!e.ctrlKey && !e.metaKey) return;
-      const r = el.getBoundingClientRect();
-      const telaX = e.clientX - r.left;
-      if (telaX < offRef.current) return; // em cima da grade: deixa o navegador
+      // Sempre segura o Ctrl + roda dentro do Gantt, inclusive em cima da grade e no limite do zoom:
+      // ao afastar, a rolagem volta para o começo e a grade passa a ficar sob o ponteiro — deixar o
+      // navegador tratar ali fazia o zoom pular para a página inteira. Na grade, a âncora é o início
+      // da linha do tempo.
       e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const telaX = Math.max(offRef.current - el.scrollLeft, e.clientX - r.left);
       zoomPara(nivelVizinho(pxRef.current, e.deltaY < 0 ? 1 : -1), telaX);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
