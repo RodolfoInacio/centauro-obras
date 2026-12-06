@@ -46,6 +46,10 @@ src/
   planejamento.js  Tudo que deriva do cronograma: datas dos itens, calendário planejado (agendaEfetiva),
                    choques de equipe, diários pendentes, atraso projetado e os avisos dessas áreas.
   CronogramaPrint.jsx  Folha impressa do cronograma (A4 paisagem, versão cliente/interna, nível de detalhe).
+  EscalaTempo.jsx  Linha do tempo com zoom (ano → hora) dos dois Gantt: `useEscalaTempo`, `ControleZoom`,
+                   `CabecalhoTempo` e `FundoTempo` (só desenham o trecho visível).
+  PainelCronograma.jsx  Painel da obra embaixo do micro em tela cheia: planejado × realizado (curva e por fase),
+                   próximas/atrasadas, cliente, valores, itens, diário, equipes, avisos e atalhos.
   agrupamento.js   Chave de agrupamento de obras por cliente (usada pelo App e pelo Diário).
   Modal.jsx        Modal genérico com backdrop.
   PainelLembretes.jsx  Mural de lembretes da coluna direita do calendário.
@@ -428,6 +432,23 @@ vale (ausente = `!!inicioManual`, o comportamento antigo); o 📌 só alterna `i
 desligar volta ao calculado e religar volta à data de antes. Use `inicioEstaFixo(t)`, não
 `t.inicioManual`, para saber se a tarefa está presa. `config.dataBase` agora é editável na toolbar,
 exceto quando o macro manda (`dataBaseEfetiva` venceria em silêncio).
+
+**Zoom do Gantt é uma escala contínua, e o cabeçalho troca de unidade sozinho.** Macro e micro usam
+`EscalaTempo.jsx`: o zoom é px por dia (`NIVEIS`, de 0,5 a 960) e Ano/Mês/Semana/Dia/Hora são só atalhos;
+Ctrl + roda (ou a pinça do touchpad) aproxima mantendo a data sob o ponteiro no lugar. O cabeçalho e o fundo
+desenham **só o trecho visível** (a janela vem do scroll do contêiner): em "Hora" um cronograma de seis meses
+passa de 100 mil px, e uma `div` por dia/hora travava a tela. Toda posição de barra/seta continua sendo
+`(data − tStart) / dia × px`, então o zoom não mexe em nada do cálculo. A escala fica lembrada por navegador
+(`crono.zoom.macro`, `crono.zoom.micro`). A linha do tempo cobre pelo menos a largura da tela.
+
+**Abaixo do micro em tela cheia, o painel da obra.** `PainelCronograma` (só na view `cronograma`; dentro da tela
+da obra o resto da obra já está em volta) junta, derivado na hora: KPIs de prazo, curva planejado × realizado,
+% por fase, próximas 2 semanas, atrasadas, cliente, valores (pelo Sigilo), itens por estágio, diário, equipes e
+avisos, com atalhos para obra/seções, diário, financeiro, calendário, avisos e portal. O **realizado ao longo do
+tempo** sai dos diários aprovados (cada atividade ligada a uma tarefa guarda o % que ela ficou no dia); o ponto de
+hoje é o % atual do cronograma. % digitado direto na grade, sem diário, só aparece a partir de hoje — limite
+aceito, porque o cronograma não guarda histórico do %. As contas do painel são do cronograma aberto, não da soma
+dos cronogramas da obra.
 
 **Impressão do cronograma não é o Gantt da tela.** `CronogramaPrint` é uma tabela com um `<svg>`
 por linha: divs absolutas não imprimem cor sem `print-color-adjust`, e um SVG único da altura do

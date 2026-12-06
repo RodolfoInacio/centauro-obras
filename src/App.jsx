@@ -10,6 +10,8 @@ import OrcamentosView, { OrcamentoPrint, normOrcamento } from "./OrcamentoLivre"
 import { cronogramaDaObra, cronogramasDaObra, datasDosItens, servicosPlanejados, agendaEfetiva, conflitosAgenda, andamentoObra, idAjuste } from "./planejamento";
 import { agendar, agendarMacro, situacaoTarefa, percentEsperadoEm, SITUACAO_ROTULO, CONFIG_PADRAO, normConfig, fmtDataHora, textoDuracao, textoDias, MESES_ABBR, DOW1, ehDiaUtil, renumerarIds, descendentesDe, indicesVisiveis, distribuirPercent, normPredecessoras, parsePredecessoras, textoPredecessoras, inicioEstaFixo, naoSeAplica, toLocalISO } from "./cronograma";
 import CronogramaPrint from "./CronogramaPrint";
+import { useEscalaTempo, ControleZoom, CabecalhoTempo, FundoTempo } from "./EscalaTempo";
+import PainelCronograma from "./PainelCronograma";
 import Modal from "./Modal";
 import PainelLembretes, { normLembrete } from "./PainelLembretes";
 import DiarioView, { DiarioPrint, normDiario } from "./DiarioObra";
@@ -3153,8 +3155,10 @@ function CronogramaMacroView({ cronogramas, obras, macro, onNovo, onNovoComModel
   const [obraId, setObraId] = useState("");
   const [perguntarVidros, setPerguntarVidros] = useState(false);
   const [aviso, setAviso] = useState("");
-  const [zoom, setZoom] = useState("semana"); // semana | mes
   const [excluirId, setExcluirId] = useState(null);
+  const COL = { id: 30, nome: 292, dur: 84, pct: 46, ini: 104, term: 104, pred: 60, del: 30 };
+  const GRID_W = Object.values(COL).reduce((a, b) => a + b, 0);
+  const escala = useEscalaTempo({ chave: "crono.zoom.macro", padrao: 12, offsetX: GRID_W });
 
   const obraSelecionada = obras.find(o => o.id === obraId) || null;
 
@@ -3208,7 +3212,7 @@ function CronogramaMacroView({ cronogramas, obras, macro, onNovo, onNovoComModel
   }
 
   // ── escala da timeline ──
-  const DAY_W = zoom === "semana" ? 12 : 4;
+  const DAY_W = escala.px;
   const hoje = new Date();
   const hoje0 = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   let tStart = null, tEnd = null;
@@ -3222,14 +3226,11 @@ function CronogramaMacroView({ cronogramas, obras, macro, onNovo, onNovoComModel
   if (hoje0 < tStart) tStart = hoje0;
   if (hoje0 > tEnd) tEnd = hoje0;
   tStart = new Date(tStart.getFullYear(), tStart.getMonth(), tStart.getDate() - 3);
-  const totalDays = Math.max(21, Math.ceil((tEnd - tStart) / CR_DAY_MS) + 5);
-  const dias = Array.from({ length: totalDays }, (_, i) => new Date(tStart.getTime() + i * CR_DAY_MS));
+  // A linha do tempo cobre pelo menos a tela: afastado em "Ano", a obra de 3 meses não fica num toco.
+  const totalDays = Math.max(21, Math.ceil((tEnd - tStart) / CR_DAY_MS) + 5, Math.ceil(escala.janela.largura / DAY_W) + 1);
   const TL_W = totalDays * DAY_W;
   const ROWS_H = lista.length * CR_ROW_H;
   const xHoje = ((hoje0 - tStart) / CR_DAY_MS) * DAY_W;
-
-  const COL = { id: 30, nome: 292, dur: 84, pct: 46, ini: 104, term: 104, pred: 60, del: 30 };
-  const GRID_W = Object.values(COL).reduce((a, b) => a + b, 0);
   const btn = { background: "#fff", color: "#1a1a1a", border: "1px solid #e2e8f0", borderRadius: 7, padding: "6px 10px", fontWeight: 700, fontSize: 12, cursor: "pointer" };
 
   // Obras ainda sem cronograma — o macro só enxerga o que tem cronograma montado.
@@ -3242,7 +3243,7 @@ function CronogramaMacroView({ cronogramas, obras, macro, onNovo, onNovoComModel
         <h2 style={{ fontSize: 20, fontWeight: 800, color: BRAND, margin: 0 }}>Cronograma</h2>
         <span style={{ fontSize: 12, color: "#94a3b8" }}>visão macro — obra × obra. Clique na linha para abrir o cronograma da obra.</span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button onClick={() => setZoom(z => z === "semana" ? "mes" : "semana")} style={btn} title="Zoom da timeline">{zoom === "semana" ? "🔍 Mês" : "🔍 Semana"}</button>
+          <ControleZoom escala={escala} onHoje={() => escala.irPara((hoje0 - tStart) / CR_DAY_MS)} />
           <button onClick={() => setCriando(v => !v)} style={{ background: "#1a1a1a", color: "#fff", border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>+ Novo cronograma</button>
         </div>
       </div>
@@ -3297,7 +3298,7 @@ function CronogramaMacroView({ cronogramas, obras, macro, onNovo, onNovoComModel
       {lista.length === 0
         ? <div style={{ color: "#94a3b8", fontSize: 13, padding: 40, textAlign: "center", background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12 }}>Nenhum cronograma ainda.</div>
         : (
-        <div style={{ display: "flex", alignItems: "flex-start", overflowX: "auto", background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12 }}>
+        <div ref={escala.ref} style={{ display: "flex", alignItems: "flex-start", overflowX: "auto", background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12 }}>
           {/* GRADE */}
           <div style={{ width: GRID_W, minWidth: GRID_W, borderRight: "2px solid #cbd5e1", background: "#fff" }}>
             <div style={{ display: "flex", background: "#1a1a1a", color: "#fff", height: CR_ROW_H * 2, alignItems: "center", fontSize: 11, fontWeight: 700 }}>
@@ -3348,25 +3349,10 @@ function CronogramaMacroView({ cronogramas, obras, macro, onNovo, onNovoComModel
           </div>
 
           {/* GANTT MACRO */}
-          <div style={{ position: "relative", minWidth: TL_W }}>
-            <div style={{ height: CR_ROW_H * 2, position: "relative", background: "#1a1a1a", color: "#fff" }}>
-              {dias.map((d, i) => {
-                const marca = zoom === "semana" ? i % 7 === 0 : d.getDate() === 1;
-                const rot = zoom === "semana"
-                  ? `${String(d.getDate()).padStart(2, "0")}/${MESES_ABBR[d.getMonth()]}`
-                  : `${MESES_ABBR[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`;
-                return (
-                  <div key={i} style={{ position: "absolute", left: i * DAY_W, top: 0, width: DAY_W, height: "100%", borderLeftWidth: 1, borderLeftStyle: "solid", borderLeftColor: marca ? "#4b5563" : "#2a2a2a", boxSizing: "border-box" }}>
-                    {marca && <div style={{ position: "absolute", top: 5, left: 3, fontSize: 10, whiteSpace: "nowrap", color: "#9ca3af" }}>{rot}</div>}
-                    {zoom === "semana" && <div style={{ position: "absolute", bottom: 4, width: "100%", textAlign: "center", fontSize: 9, color: ehDiaUtil(d, CONFIG_PADRAO) ? "#cbd5e1" : "#6b7280" }}>{DOW1[d.getDay()]}</div>}
-                  </div>
-                );
-              })}
-            </div>
+          <div style={{ position: "relative", minWidth: TL_W, width: TL_W }}>
+            <CabecalhoTempo tStart={tStart} px={DAY_W} largura={TL_W} janela={escala.janela} altura={CR_ROW_H * 2} cfg={CONFIG_PADRAO} />
             <div style={{ position: "relative" }}>
-              {dias.map((d, i) => (
-                <div key={i} style={{ position: "absolute", left: i * DAY_W, top: 0, bottom: 0, width: DAY_W, borderLeft: "1px solid #f8fafc", background: ehDiaUtil(d, CONFIG_PADRAO) ? "transparent" : "#f1f5f9", boxSizing: "border-box" }} />
-              ))}
+              <FundoTempo tStart={tStart} px={DAY_W} largura={TL_W} altura={ROWS_H} janela={escala.janela} cfg={CONFIG_PADRAO} />
               {/* hoje */}
               <div style={{ position: "absolute", left: xHoje, top: 0, height: ROWS_H, width: 1, background: "#dc2626", zIndex: 2 }} title="Hoje" />
               {/* setas de dependência entre obras */}
@@ -3491,7 +3477,6 @@ function CronogramaEditor({ cronograma, onChange, obras, equipes = [], dirty, on
   const raiz = useRef(null);
   const [c, setC] = useState(cronograma);
   const [sel, setSel] = useState(null);
-  const [zoom, setZoom] = useState("dia"); // dia | semana
   const [percentAlvo, setPercentAlvo] = useState(null); // id do resumo cujo % está sendo definido
   const [percentValor, setPercentValor] = useState("0");
   const [expandidoId, setExpandidoId] = useState(null); // id da task-item com detalhes abertos
@@ -3533,7 +3518,10 @@ function CronogramaEditor({ cronograma, onChange, obras, equipes = [], dirty, on
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onChange, embutido]);
 
-  const DAY_W = zoom === "dia" ? 26 : 12;
+  const COL = { id: 34, nome: 240, dur: 116, pct: 60, ini: 232, term: 118, pred: 78, eq: 128, sit: 86 };
+  const GRID_W = Object.values(COL).reduce((a, b) => a + b, 0);
+  const escala = useEscalaTempo({ chave: "crono.zoom.micro", padrao: 26, offsetX: GRID_W });
+  const DAY_W = escala.px;
   // Quando o macro amarra esta obra a outra, o início herdado vence a dataBase própria — nada é
   // gravado aqui: a verdade continua sendo a predecessora do macro, então as duas telas batem.
   const cfg = normConfig(dataBaseEfetiva ? { ...c.config, dataBase: dataBaseEfetiva } : c.config);
@@ -3559,9 +3547,9 @@ function CronogramaEditor({ cronograma, onChange, obras, equipes = [], dirty, on
   if (!tStart) { tStart = new Date(); tEnd = new Date(); }
   tStart = new Date(tStart.getFullYear(), tStart.getMonth(), tStart.getDate());       // 00:00 do dia
   tStart = new Date(tStart.getTime() - 2 * CR_DAY_MS);
-  const totalDays = Math.max(14, Math.ceil((tEnd - tStart) / CR_DAY_MS) + 4);
-  const dias = Array.from({ length: totalDays }, (_, i) => new Date(tStart.getTime() + i * CR_DAY_MS));
+  const totalDays = Math.max(14, Math.ceil((tEnd - tStart) / CR_DAY_MS) + 4, Math.ceil(escala.janela.largura / DAY_W) + 1);
   const TL_W = totalDays * DAY_W;
+  const xAgora = ((agora - tStart) / CR_DAY_MS) * DAY_W;
 
   // ── edições ──
   const setTasks = (tasks, groupKey) => update({ ...c, tasks }, groupKey);
@@ -3659,8 +3647,6 @@ function CronogramaEditor({ cronograma, onChange, obras, equipes = [], dirty, on
   const comHora = s => !s ? "" : s.includes("T") ? s : `${s}T${cfg.expediente[0]}`;
 
   const inp = { border: "1px solid #e2e8f0", borderRadius: 5, padding: "2px 5px", fontSize: 12, boxSizing: "border-box" };
-  const COL = { id: 34, nome: 240, dur: 116, pct: 60, ini: 232, term: 118, pred: 78, eq: 128, sit: 86 };
-  const GRID_W = Object.values(COL).reduce((a, b) => a + b, 0);
   const btn = { background: "#fff", color: "#1a1a1a", border: "1px solid #e2e8f0", borderRadius: 7, padding: "6px 10px", fontWeight: 700, fontSize: 12, cursor: "pointer" };
   const obraVinculada = c.obraId ? obras.find(o => o.id === c.obraId) : null;
 
@@ -3708,7 +3694,7 @@ function CronogramaEditor({ cronograma, onChange, obras, equipes = [], dirty, on
             {selIdx >= 0 && naoSeAplica(c.tasks[selIdx]) ? "↺ Reativar" : "⊘ Não se aplica"}
           </button>
           <button onClick={excluir} style={{ ...btn, color: "#dc2626", borderColor: "#fecaca" }} title="Excluir a tarefa selecionada">🗑</button>
-          <button onClick={() => setZoom(z => z === "dia" ? "semana" : "dia")} style={btn} title="Zoom">{zoom === "dia" ? "🔍 Semana" : "🔍 Dia"}</button>
+          <ControleZoom escala={escala} onHoje={() => escala.irPara((agora - tStart) / CR_DAY_MS)} />
           <button onClick={() => onSalvarAgora && onSalvarAgora(c)} disabled={!dirty}
             title={dirty ? "Há alterações não salvas — clique para salvar agora" : "Tudo salvo"}
             style={{ ...btn, background: dirty ? "#10b981" : "#fff", color: dirty ? "#fff" : "#94a3b8", borderColor: dirty ? "#10b981" : "#e2e8f0", cursor: dirty ? "pointer" : "default" }}>
@@ -3723,7 +3709,7 @@ function CronogramaEditor({ cronograma, onChange, obras, equipes = [], dirty, on
       {excluindo && <ExcluirCronograma cronograma={c} obra={obraVinculada} onConfirmar={onExcluir} onFechar={() => setExcluindo(false)} />}
 
       {/* Split: grade + gantt */}
-      <div style={{ display: "flex", alignItems: "flex-start", overflowX: "auto", ...(embutido ? { maxHeight: "70vh", overflowY: "auto" } : {}) }}>
+      <div ref={escala.ref} style={{ display: "flex", alignItems: "flex-start", overflowX: "auto", ...(embutido ? { maxHeight: "70vh", overflowY: "auto" } : {}) }}>
         {/* GRADE */}
         <div style={{ width: GRID_W, minWidth: GRID_W, borderRight: "2px solid #cbd5e1", background: "#fff", position: "relative" }}>
           {/* header grade */}
@@ -3868,22 +3854,14 @@ function CronogramaEditor({ cronograma, onChange, obras, equipes = [], dirty, on
         </div>
 
         {/* GANTT */}
-        <div style={{ position: "relative", minWidth: TL_W }}>
+        <div style={{ position: "relative", minWidth: TL_W, width: TL_W }}>
           {/* header timeline */}
-          <div style={{ height: CR_ROW_H * 2, position: "relative", background: "#1a1a1a", color: "#fff" }}>
-            {dias.map((d, i) => (
-              <div key={i} style={{ position: "absolute", left: i * DAY_W, top: 0, width: DAY_W, height: "100%", borderLeft: "1px solid #333", boxSizing: "border-box" }}>
-                {i % 7 === 0 && <div style={{ position: "absolute", top: 4, left: 3, fontSize: 10, whiteSpace: "nowrap", color: "#9ca3af" }}>{String(d.getDate()).padStart(2, "0")}/{MESES_ABBR[d.getMonth()]}</div>}
-                <div style={{ position: "absolute", bottom: 4, width: "100%", textAlign: "center", fontSize: 9, color: ehDiaUtil(d, cfg) ? "#cbd5e1" : "#6b7280" }}>{DOW1[d.getDay()]}</div>
-              </div>
-            ))}
-          </div>
+          <CabecalhoTempo tStart={tStart} px={DAY_W} largura={TL_W} janela={escala.janela} altura={CR_ROW_H * 2} cfg={cfg} />
           {/* corpo */}
           <div style={{ position: "relative" }}>
-            {/* colunas / sombreado */}
-            {dias.map((d, i) => (
-              <div key={i} style={{ position: "absolute", left: i * DAY_W, top: 0, bottom: 0, width: DAY_W, borderLeft: "1px solid #f1f5f9", background: ehDiaUtil(d, cfg) ? "transparent" : "#f1f5f9", boxSizing: "border-box" }} />
-            ))}
+            {/* sombreado: fim de semana e, na escala de hora, fora do expediente */}
+            <FundoTempo tStart={tStart} px={DAY_W} largura={TL_W} altura={ROWS_H} janela={escala.janela} cfg={cfg} />
+            {xAgora >= 0 && xAgora <= TL_W && <div title="Agora" style={{ position: "absolute", left: xAgora, top: 0, height: ROWS_H, width: 1, background: "#dc2626", zIndex: 2, pointerEvents: "none" }} />}
             {/* setas de dependência */}
             <svg style={{ position: "absolute", top: 0, left: 0, width: TL_W, height: ROWS_H, pointerEvents: "none" }}>
               {visIdxs.map((origI, i) => { const t = c.tasks[origI]; return normPredecessoras(t.predecessoras).map(({ id: pid, tipo }) => {
@@ -5127,13 +5105,33 @@ export default function App() {
                     onExcluir={handleDeleteCronograma} />
                 : view.type === "cronograma"
                   ? (cronogramas.find(x => x.id === view.id)
-                      ? <CronogramaEditor cronograma={cronogramas.find(x => x.id === view.id)} obras={obras} onChange={handleSaveCronograma}
-                          equipes={equipes} conflitos={choquesPorCrono[view.id] || {}}
-                          dirty={dirtyCronoIds.has(view.id)} onSalvarAgora={handleSaveCronogramaNow}
-                          onImprimir={id => navToSemGuarda({ type: "cronogramaPrint", id })}
-                          onExcluir={async id => { await handleDeleteCronograma(id); navReplace({ type: "cronogramas" }); }}
-                          dataBaseEfetiva={macro.mapa[view.id]?.origemId ? macro.mapa[view.id].dataBaseEfetiva : ""}
-                          origemInicio={macro.mapa[view.id]?.origemId ? cronogramas.find(x => x.id === macro.mapa[view.id].origemId)?.titulo : ""} />
+                      ? (() => {
+                          const cr = cronogramas.find(x => x.id === view.id);
+                          const obraCr = cr.obraId ? obras.find(o => o.id === cr.obraId) || null : null;
+                          return (
+                            <>
+                              <CronogramaEditor cronograma={cr} obras={obras} onChange={handleSaveCronograma}
+                                equipes={equipes} conflitos={choquesPorCrono[view.id] || {}}
+                                dirty={dirtyCronoIds.has(view.id)} onSalvarAgora={handleSaveCronogramaNow}
+                                onImprimir={id => navToSemGuarda({ type: "cronogramaPrint", id })}
+                                onExcluir={async id => { await handleDeleteCronograma(id); navReplace({ type: "cronogramas" }); }}
+                                dataBaseEfetiva={macro.mapa[view.id]?.origemId ? macro.mapa[view.id].dataBaseEfetiva : ""}
+                                origemInicio={macro.mapa[view.id]?.origemId ? cronogramas.find(x => x.id === macro.mapa[view.id].origemId)?.titulo : ""} />
+                              {/* Rolando para baixo do Gantt: o resumo da obra e os atalhos (PainelCronograma.jsx). */}
+                              <PainelCronograma cronograma={cr} obra={obraCr} macro={macro} diarios={diarios} equipes={equipes}
+                                ctxAvisos={ctxAvisos} conflitos={choquesPorCrono[view.id] || {}}
+                                acoes={{
+                                  abrirObra: obraCr ? secao => navTo(secao ? { type: "gantt", obraId: obraCr.id, secao } : { type: "gantt", obraId: obraCr.id }) : null,
+                                  abrirDiario: obraCr ? diarioId => navTo(diarioId ? { type: "diario", obraId: obraCr.id, diarioId } : { type: "diario", obraId: obraCr.id }) : null,
+                                  abrirFinanceiro: obraCr ? () => navTo({ type: "financeiro", obraId: obraCr.id }) : null,
+                                  abrirCalendario: () => navTo({ type: "calendar" }),
+                                  abrirAvisos: () => navTo({ type: "avisos" }),
+                                  verComoCliente: obraCr ? () => navTo({ type: "portalPreview", obraId: obraCr.id }) : null,
+                                  imprimir: () => navToSemGuarda({ type: "cronogramaPrint", id: view.id }),
+                                }} />
+                            </>
+                          );
+                        })()
                       : <CenteredMsg>Cronograma não encontrado</CenteredMsg>)
                   : view.type === "estoque"
                     ? <EstoqueView itens={estoqueItens} erroCarga={estoqueErro} obras={obras} equipes={equipes}
